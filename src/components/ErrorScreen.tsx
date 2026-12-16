@@ -1,6 +1,7 @@
 import { isRouteErrorResponse, useRouteError } from 'react-router';
 import { Button } from './ui';
 import { Wordmark } from './Shell';
+import { BASE_PATH } from '../config';
 
 export function ErrorScreen() {
   const err = useRouteError();
@@ -14,7 +15,7 @@ export function ErrorScreen() {
       </p>
       <div className="mt-6 flex gap-2">
         <Button onClick={() => location.reload()}>Reload</Button>
-        <a href="/">
+        <a href={`${BASE_PATH}/`}>
           <Button variant="secondary">Go home</Button>
         </a>
       </div>

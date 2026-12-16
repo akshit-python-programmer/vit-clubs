@@ -10,6 +10,8 @@ import Login, { FinishSignIn } from './pages/Login';
 import Welcome from './pages/Welcome';
 import Home from './pages/Home';
 import { applyTheme } from './lib/theme';
+import { setupNeeded } from './firebase';
+import Setup from './pages/Setup';
 
 // Pages most people visit less often load on demand.
 const Club = lazy(() => import('./pages/Club'));
@@ -21,41 +23,48 @@ const Admin = lazy(() => import('./pages/Admin'));
 
 applyTheme((localStorage.getItem('quad.theme') as 'dark' | 'light' | 'system') || 'dark');
 
-const router = createBrowserRouter([
-  { path: '/login', element: <Login />, errorElement: <ErrorScreen /> },
-  { path: '/auth/finish', element: <FinishSignIn />, errorElement: <ErrorScreen /> },
-  { path: '/welcome', element: <Welcome />, errorElement: <ErrorScreen /> },
-  {
-    element: (
-      <RequireProfile>
-        <AppShell />
-      </RequireProfile>
-    ),
-    errorElement: <ErrorScreen />,
-    children: [
-      { index: true, element: <Home /> },
-      { path: 'explore', element: <Explore /> },
-      { path: 'me', element: <Profile /> },
-      { path: 'admin', element: <Admin /> },
-      { path: 'c/:clubId', element: <Club /> },
-      { path: 'c/:clubId/board', element: <Club /> },
-      { path: 'c/:clubId/board/:sub', element: <Club /> },
-      { path: 'c/:clubId/manage', element: <Club /> },
-      { path: 'c/:clubId/e/:eventId', element: <EventPage /> },
-      { path: 'checkin/:clubId/:eventId', element: <CheckIn /> },
-      { path: '*', element: <Navigate to="/" replace /> },
-    ],
-  },
-]);
+const router = createBrowserRouter(
+  [
+    { path: '/login', element: <Login />, errorElement: <ErrorScreen /> },
+    { path: '/auth/finish', element: <FinishSignIn />, errorElement: <ErrorScreen /> },
+    { path: '/welcome', element: <Welcome />, errorElement: <ErrorScreen /> },
+    {
+      element: (
+        <RequireProfile>
+          <AppShell />
+        </RequireProfile>
+      ),
+      errorElement: <ErrorScreen />,
+      children: [
+        { index: true, element: <Home /> },
+        { path: 'explore', element: <Explore /> },
+        { path: 'me', element: <Profile /> },
+        { path: 'admin', element: <Admin /> },
+        { path: 'c/:clubId', element: <Club /> },
+        { path: 'c/:clubId/board', element: <Club /> },
+        { path: 'c/:clubId/board/:sub', element: <Club /> },
+        { path: 'c/:clubId/manage', element: <Club /> },
+        { path: 'c/:clubId/e/:eventId', element: <EventPage /> },
+        { path: 'checkin/:clubId/:eventId', element: <CheckIn /> },
+        { path: '*', element: <Navigate to="/" replace /> },
+      ],
+    },
+  ],
+  { basename: import.meta.env.BASE_URL },
+);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ToastProvider>
-      <AuthProvider>
-        <Suspense fallback={<Splash />}>
-          <RouterProvider router={router} />
-        </Suspense>
-      </AuthProvider>
-    </ToastProvider>
+    {setupNeeded ? (
+      <Setup />
+    ) : (
+      <ToastProvider>
+        <AuthProvider>
+          <Suspense fallback={<Splash />}>
+            <RouterProvider router={router} />
+          </Suspense>
+        </AuthProvider>
+      </ToastProvider>
+    )}
   </StrictMode>,
 );

@@ -4,7 +4,7 @@ import { collection, doc, query, where } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import { ArrowLeft, CalendarPlus, Check, Clock, Download, MapPin, QrCode, Trash2, Users, X } from 'lucide-react';
 import { db } from '../firebase';
-import { isVitEmail } from '../config';
+import { appUrl, isVitEmail } from '../config';
 import { useMe } from '../lib/auth';
 import { useLiveDoc, useLiveQuery, useNow } from '../lib/hooks';
 import { Markdown } from '../lib/markdown';
@@ -322,7 +322,7 @@ function CheckinScreen({ club, event, count, onClose }: { club: Club; event: Clu
     const rotate = async () => {
       try {
         token.current = await rotateCheckin(club.id, event.id, token.current);
-        const url = `${location.origin}/checkin/${club.id}/${event.id}?t=${token.current}`;
+        const url = appUrl(`/checkin/${club.id}/${event.id}?t=${token.current}`);
         const s = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#15121f', light: '#ffffff' } });
         if (alive) setSvg(s);
         next.current = Date.now() + ROTATE_MS;

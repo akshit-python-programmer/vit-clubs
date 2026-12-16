@@ -85,7 +85,22 @@ To run the security rules tests: `npm run test:rules`
    ```
 7. Make yourself super-admin: in the Firestore console, create a document `admins/{your-vit-email}` (any fields). Then open **Admin** in the app to create clubs and appoint leads.
 
-### Before launch
+## Host it on GitHub Pages
+
+Every push to `main` builds the app and publishes it to GitHub Pages (`.github/workflows/pages.yml`). Pages hosts only the front end: sign-in and data still come from a Firebase project on the free plan. Until that project is connected, the site shows these setup steps instead of the app.
+
+1. Do steps 1, 2 and 4 of "Deploy to Firebase" above: create the project, turn on email-link sign-in, create the Firestore database.
+2. **Authentication → Settings → Authorized domains**: add `<your-username>.github.io`. Without it, sign-in emails can't link back to the site.
+3. Publish the security rules and the one index. Either:
+   - in the console, paste `firestore.rules` into **Firestore → Rules** and publish, then add a composite index under **Firestore → Indexes**: collection `notices`, `membersOnly` ascending, `createdAt` descending; or
+   - from a clone of this repo: `npx firebase login`, then `npx firebase deploy --only firestore --project <project-id>`.
+4. **Project settings → Your apps**: add a Web app. Then in this GitHub repo open **Settings → Secrets and variables → Actions → Variables** and add `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID` and `FIREBASE_APP_ID` from that config. These values are public by design, since they ship in the page's JavaScript; the security rules are what protect the data.
+5. **Actions → Deploy to GitHub Pages → Run workflow.**
+6. Make yourself super-admin (step 7 above).
+
+GitHub Pages can't send HTTP headers, so the build puts the Content-Security-Policy in a meta tag, and github.io adds HTTPS and HSTS itself. Protection against the site being framed (`frame-ancestors`) only works as a header, so Firebase Hosting is the stricter of the two.
+
+## Before launch
 
 - **Email delivery:** sign-in emails come from `noreply@<project>.firebaseapp.com`. Send yourself a few at VIT addresses and check they don't land in Junk. You can set a custom sender domain under Authentication → Templates.
 - **Allowed domains** live in two places: `src/config.ts` (for the form) and `vitEmail()` in `firestore.rules` (for enforcement). Change both, e.g. to add `vitapstudent.ac.in`.

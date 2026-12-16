@@ -10,3 +10,5 @@ ui-debug.*
 .firebase
 screenshots/tmp
 screenshots/
+*.zip
+*.tsbuildinfo

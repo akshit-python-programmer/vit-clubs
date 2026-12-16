@@ -9,10 +9,14 @@ import {
 } from 'firebase/firestore';
 
 const env = import.meta.env;
-export const usingEmulators = env.VITE_USE_EMULATORS === 'true' || !env.VITE_FIREBASE_PROJECT_ID;
+const configured = Boolean(env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_API_KEY);
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+export const usingEmulators = env.VITE_USE_EMULATORS === 'true' || (!configured && local);
+/** Deployed without a Firebase project (e.g. a fresh GitHub Pages site): show setup steps instead of the app. */
+export const setupNeeded = !configured && !usingEmulators;
 
 const app = initializeApp(
-  usingEmulators
+  usingEmulators || setupNeeded
     ? { apiKey: 'demo-key', authDomain: 'demo-quad.firebaseapp.com', projectId: 'demo-quad', appId: 'demo' }
     : {
         apiKey: env.VITE_FIREBASE_API_KEY,

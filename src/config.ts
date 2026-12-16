@@ -26,3 +26,8 @@ export const AWARD_ICONS = ['trophy', 'star', 'rocket', 'heart', 'zap', 'crown',
 
 /** Hue used outside any club (home, profile, explore). */
 export const HOME_HUE = 292;
+
+/** The app's base path ('/' on Firebase Hosting, '/<repo>/' on GitHub Pages), without the trailing slash. */
+export const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '');
+/** Absolute URL to a route in this app, for emails and QR codes. */
+export const appUrl = (route: string) => `${location.origin}${BASE_PATH}${route}`;

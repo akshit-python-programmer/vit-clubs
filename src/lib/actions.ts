@@ -21,7 +21,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth, db } from '../firebase';
-import type { ReactionKey } from '../config';
+import { appUrl, type ReactionKey } from '../config';
 import type { ClubEvent, Membership, Role } from './types';
 
 const EMAIL_KEY = 'quad.emailForSignIn';
@@ -31,7 +31,7 @@ const EMAIL_KEY = 'quad.emailForSignIn';
 export async function sendLink(email: string) {
   const clean = email.trim().toLowerCase();
   await sendSignInLinkToEmail(auth, clean, {
-    url: `${location.origin}/auth/finish`,
+    url: appUrl('/auth/finish'),
     handleCodeInApp: true,
   });
   localStorage.setItem(EMAIL_KEY, clean);
