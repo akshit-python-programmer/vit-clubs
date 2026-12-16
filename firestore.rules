@@ -1,0 +1,507 @@
+rules_version = '2';
+
+// Quad: Firestore security rules.
+//
+// Every permission in the app is enforced here, not in the UI. The client is
+// treated as untrusted: counters (reactions, poll votes, registrations) can only
+// move by exactly one, in the same batch as the record that justifies the move.
+//
+// Data layout
+//   admins/{email}                         super-admins (written from the console only)
+//   users/{uid}                            profile: name, reg. number
+//   clubs/{clubId}                         public club info
+//     announcements/{aid}                  members only; reaction + poll counters live here
+//     notices/{nid}                        public to every VIT user unless membersOnly
+//     events/{eid}                         public to every VIT user
+//       private/checkin                    rotating QR token (staff only)
+//   memberships/{clubId}__{email}          role in a club; keyed by email so leads can add
+//                                          people who have never signed in
+//   joinCodes/{code}                       code -> clubId
+//   reactions/{aid}_{uid}                  one doc per person per post: { e: { fire: true } }
+//   votes/{aid}_{uid}                      one vote per person per poll, final
+//   registrations/{eid}__{email}
+//   attendance/{eid}__{email}
+//   awards/{id}                            badges given by leads
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- identity
+
+    function vitEmail(e) {
+      return e is string && e.matches('^[a-z0-9._%+-]+@(vitstudent[.]ac[.]in|vit[.]ac[.]in)$');
+    }
+
+    function signedIn() { return request.auth != null; }
+
+    function myEmail() { return request.auth.token.email.lower(); }
+
+    // Signed in with a verified VIT address. Anyone else can authenticate with
+    // Firebase but cannot read or write a single document.
+    function isVit() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && vitEmail(request.auth.token.email.lower());
+    }
+
+    function isAdmin() {
+      return isVit() && exists(/databases/$(database)/documents/admins/$(myEmail()));
+    }
+
+    function membershipPath(clubId) {
+      return /databases/$(database)/documents/memberships/$(clubId + '__' + myEmail());
+    }
+
+    function isMember(clubId) {
+      return isVit() && exists(membershipPath(clubId));
+    }
+
+    function myRole(clubId) { return get(membershipPath(clubId)).data.role; }
+
+    // core, lead and faculty can post, run events and take attendance
+    function isStaff(clubId) {
+      return isAdmin() || (isMember(clubId) && myRole(clubId) in ['core', 'lead', 'faculty']);
+    }
+
+    // lead and faculty can also manage members, join codes and badges
+    function isLead(clubId) {
+      return isAdmin() || (isMember(clubId) && myRole(clubId) in ['lead', 'faculty']);
+    }
+
+    function validName(n) { return n is string && n.size() >= 1 && n.size() <= 60; }
+
+    function str(s, min, max) { return s is string && s.size() >= min && s.size() <= max; }
+
+    function reactionKeys() { return ['fire', 'clap', 'heart', 'laugh', 'party', 'eyes']; }
+
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------------------------------------------------------------- admins
+
+    match /admins/{email} {
+      allow get: if isVit() && email == myEmail();
+      allow list, write: if false;
+    }
+
+    // ---------------------------------------------------------------- users
+
+    match /users/{uid} {
+      allow get: if isVit() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isVit()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'regNo', 'createdAt', 'updatedAt'])
+        && request.resource.data.email == myEmail()
+        && validName(request.resource.data.name)
+        && str(request.resource.data.regNo, 0, 16)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------- clubs
+
+    function validClub(d) {
+      return d.keys().hasOnly(['name', 'short', 'tagline', 'about', 'category', 'hue', 'emoji', 'createdAt'])
+        && d.keys().hasAll(['name', 'short', 'tagline', 'about', 'category', 'hue', 'emoji', 'createdAt'])
+        && str(d.name, 2, 60) && str(d.short, 1, 24) && str(d.tagline, 0, 120)
+        && str(d.about, 0, 1500) && str(d.category, 1, 30) && str(d.emoji, 1, 8)
+        && d.hue is int && d.hue >= 0 && d.hue < 360;
+    }
+
+    match /clubs/{clubId} {
+      allow read: if isVit();
+      allow create: if isAdmin() && validClub(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isLead(clubId) && validClub(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+
+      // ------------------------------------------------------------ announcements
+
+
+      function idx() { return ['0', '1', '2', '3', '4', '5']; }
+
+      function optOk(opts, i) {
+        return i >= opts.size() || str(opts[i], 1, 100);
+      }
+
+      function validNewPoll(p) {
+        return p.keys().hasOnly(['question', 'options', 'multi', 'anonymous', 'closesAt', 'counts', 'voters'])
+          && p.keys().hasAll(['question', 'options', 'multi', 'anonymous', 'closesAt', 'counts', 'voters'])
+          && str(p.question, 1, 200)
+          && p.options is list && p.options.size() >= 2 && p.options.size() <= 6
+          && optOk(p.options, 0) && optOk(p.options, 1) && optOk(p.options, 2)
+          && optOk(p.options, 3) && optOk(p.options, 4) && optOk(p.options, 5)
+          && p.multi is bool && p.anonymous is bool
+          && (p.closesAt == null || (p.closesAt is timestamp && p.closesAt > request.time))
+          && p.voters == 0
+          && p.counts.keys().toSet() == idx()[0:p.options.size()].toSet()
+          && p.counts.values().toSet().hasOnly([0]);
+      }
+
+      function validNewAnnouncement() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['body', 'pinned', 'authorUid', 'authorName', 'createdAt', 'reactions', 'poll'])
+          && d.keys().hasAll(['body', 'pinned', 'authorUid', 'authorName', 'createdAt', 'reactions'])
+          && str(d.body, 1, 4000)
+          && d.pinned is bool
+          && d.authorUid == request.auth.uid
+          && validName(d.authorName)
+          && d.createdAt == request.time
+          && d.reactions == { 'fire': 0, 'clap': 0, 'heart': 0, 'laugh': 0, 'party': 0, 'eyes': 0 }
+          && (!('poll' in d) || validNewPoll(d.poll));
+      }
+
+      // Staff can edit text and pinning, never the counters.
+      function staffEdit() {
+        return onlyChanged(['body', 'pinned', 'editedAt'])
+          && str(request.resource.data.body, 1, 4000)
+          && request.resource.data.pinned is bool
+          && (!('editedAt' in request.resource.data) || request.resource.data.editedAt == request.time);
+      }
+
+      // A member toggles one reaction: the counter moves by one, in step with
+      // their reactions/{aid}_{uid} doc in the same batch.
+      function reactionMoved(aid, k) {
+        let rpath = /databases/$(database)/documents/reactions/$(aid + '_' + request.auth.uid);
+        let was = exists(rpath) ? get(rpath).data.e.get(k, false) : false;
+        let now = getAfter(rpath).data.e.get(k, false);
+        return k in reactionKeys()
+          && was != now
+          && request.resource.data.reactions[k] == resource.data.reactions.get(k, 0) + (now ? 1 : -1);
+      }
+
+      function reactionCounter(aid) {
+        let changed = request.resource.data.reactions.diff(resource.data.reactions).affectedKeys();
+        return onlyChanged(['reactions'])
+          && changed.size() == 1
+          && (movedKey(aid, changed, 'fire') || movedKey(aid, changed, 'clap')
+            || movedKey(aid, changed, 'heart') || movedKey(aid, changed, 'laugh')
+            || movedKey(aid, changed, 'party') || movedKey(aid, changed, 'eyes'));
+      }
+
+      // Rules sets have no indexing, so test each possible key in turn.
+      function movedKey(aid, changed, k) {
+        return changed.hasAll([k]) && reactionMoved(aid, k);
+      }
+
+      function incOk(b, a, opts, i) {
+        return i >= opts.size() || a[opts[i]] == b[opts[i]] + 1;
+      }
+
+      // A member votes: every chosen option goes up by one and voters by one,
+      // together with the creation of their votes/{aid}_{uid} doc.
+      function pollCounter(aid) {
+        let vpath = /databases/$(database)/documents/votes/$(aid + '_' + request.auth.uid);
+        let b = resource.data.poll;
+        let a = request.resource.data.poll;
+        let opts = getAfter(vpath).data.options;
+        return onlyChanged(['poll'])
+          && a.diff(b).affectedKeys().hasOnly(['counts', 'voters'])
+          && !exists(vpath)
+          && a.voters == b.voters + 1
+          && a.counts.diff(b.counts).affectedKeys() == opts.toSet()
+          && incOk(b.counts, a.counts, opts, 0) && incOk(b.counts, a.counts, opts, 1)
+          && incOk(b.counts, a.counts, opts, 2) && incOk(b.counts, a.counts, opts, 3)
+          && incOk(b.counts, a.counts, opts, 4) && incOk(b.counts, a.counts, opts, 5);
+      }
+
+      match /announcements/{aid} {
+        allow read: if isMember(clubId) || isAdmin();
+        allow create: if isStaff(clubId) && validNewAnnouncement();
+        allow update: if (isStaff(clubId) && staffEdit())
+          || (isMember(clubId) && (reactionCounter(aid) || pollCounter(aid)));
+        allow delete: if isStaff(clubId);
+      }
+
+      // ------------------------------------------------------------ notices
+
+      function validNotice() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['title', 'body', 'membersOnly', 'important', 'authorName', 'createdAt'])
+          && d.keys().hasAll(['title', 'body', 'membersOnly', 'important', 'authorName', 'createdAt'])
+          && str(d.title, 1, 120) && str(d.body, 0, 4000)
+          && d.membersOnly is bool && d.important is bool
+          && validName(d.authorName);
+      }
+
+      match /notices/{nid} {
+        allow read: if isVit() && (resource.data.membersOnly == false || isMember(clubId) || isAdmin());
+        allow create: if isStaff(clubId) && validNotice() && request.resource.data.createdAt == request.time;
+        allow update: if isStaff(clubId) && validNotice() && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isStaff(clubId);
+      }
+
+      // ------------------------------------------------------------ events
+
+      function validEvent() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['title', 'about', 'venue', 'startsAt', 'endsAt', 'capacity', 'registered', 'authorName', 'createdAt'])
+          && d.keys().hasAll(['title', 'about', 'venue', 'startsAt', 'endsAt', 'capacity', 'registered', 'authorName', 'createdAt'])
+          && str(d.title, 1, 120) && str(d.about, 0, 3000) && str(d.venue, 1, 120)
+          && d.startsAt is timestamp && d.endsAt is timestamp && d.startsAt < d.endsAt
+          && (d.capacity == null || (d.capacity is int && d.capacity >= 1 && d.capacity <= 10000))
+          && d.registered is int && d.registered >= 0
+          && validName(d.authorName);
+      }
+
+      // Any VIT user registers or cancels: `registered` moves by one together
+      // with their registrations/{eid}__{email} doc, and never past capacity.
+      function registrationCounter(eid) {
+        let rpath = /databases/$(database)/documents/registrations/$(eid + '__' + myEmail());
+        let delta = request.resource.data.registered - resource.data.registered;
+        return isVit()
+          && onlyChanged(['registered'])
+          && ((delta == 1 && !exists(rpath) && existsAfter(rpath)
+                && (resource.data.capacity == null || request.resource.data.registered <= resource.data.capacity))
+            || (delta == -1 && exists(rpath) && !existsAfter(rpath)));
+      }
+
+      match /events/{eid} {
+        allow read: if isVit();
+        allow create: if isStaff(clubId) && validEvent()
+          && request.resource.data.registered == 0
+          && request.resource.data.createdAt == request.time;
+        allow update: if (isStaff(clubId) && validEvent()
+            && request.resource.data.registered == resource.data.registered
+            && request.resource.data.createdAt == resource.data.createdAt)
+          || registrationCounter(eid);
+        allow delete: if isStaff(clubId);
+
+        // The rotating check-in token. Students never read it directly; the
+        // attendance rule below compares their scanned token against it.
+        match /private/{docId} {
+          allow read: if isStaff(clubId);
+          allow write: if isStaff(clubId)
+            && docId == 'checkin'
+            && request.resource.data.keys().hasOnly(['token', 'prevToken', 'rotatedAt', 'open'])
+            && str(request.resource.data.token, 16, 64)
+            && str(request.resource.data.prevToken, 0, 64)
+            && request.resource.data.open is bool
+            && request.resource.data.rotatedAt == request.time;
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------- memberships
+
+    function membershipShape(d) {
+      return d.keys().hasOnly(['clubId', 'email', 'role', 'addedBy', 'joinedAt', 'name', 'uid', 'via'])
+        && d.keys().hasAll(['clubId', 'email', 'role', 'addedBy', 'joinedAt', 'name', 'uid', 'via'])
+        && d.role in ['member', 'core', 'lead', 'faculty']
+        && d.joinedAt == request.time
+        && d.addedBy == myEmail();
+    }
+
+    // A lead adds someone by email, before or after that person ever signs in.
+    function leadAdds(mid) {
+      let d = request.resource.data;
+      return isLead(d.clubId)
+        && membershipShape(d)
+        && vitEmail(d.email)
+        && mid == d.clubId + '__' + d.email
+        && exists(/databases/$(database)/documents/clubs/$(d.clubId))
+        && str(d.name, 0, 60) && d.uid == '' && d.via == 'invite';
+    }
+
+    // A student joins with a code a lead shared.
+    function joinsWithCode(mid) {
+      let d = request.resource.data;
+      return membershipShape(d)
+        && d.email == myEmail()
+        && mid == d.clubId + '__' + d.email
+        && d.role == 'member'
+        && d.uid == request.auth.uid && validName(d.name)
+        && str(d.via, 6, 32)
+        && get(/databases/$(database)/documents/joinCodes/$(d.via)).data.clubId == d.clubId;
+    }
+
+    match /memberships/{mid} {
+      allow read: if isVit()
+        && (resource.data.email == myEmail() || isMember(resource.data.clubId) || isAdmin());
+      allow create: if isVit() && (leadAdds(mid) || joinsWithCode(mid));
+      allow update: if isVit() && (
+        // a lead changes someone's role
+        (isLead(resource.data.clubId) && onlyChanged(['role'])
+          && request.resource.data.role in ['member', 'core', 'lead', 'faculty'])
+        // the person attaches their name and uid after signing in
+        || (resource.data.email == myEmail() && onlyChanged(['name', 'uid'])
+          && request.resource.data.uid == request.auth.uid && validName(request.resource.data.name)));
+      // leads remove people; anyone can leave
+      allow delete: if isVit() && (isLead(resource.data.clubId) || resource.data.email == myEmail());
+    }
+
+    match /joinCodes/{code} {
+      allow get: if isVit();
+      allow list: if isLead(resource.data.clubId);
+      allow create: if isLead(request.resource.data.clubId)
+        && request.resource.data.keys().hasOnly(['clubId', 'createdAt', 'createdBy'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == myEmail()
+        && code.matches('^[A-Z0-9]{8,32}$');
+      allow update: if false;
+      allow delete: if isLead(resource.data.clubId);
+    }
+
+    // ---------------------------------------------------------------- reactions
+
+    match /reactions/{rid} {
+      allow read: if isVit() && resource.data.uid == request.auth.uid;
+
+      function reactionDoc() {
+        let d = request.resource.data;
+        let prev = resource == null ? {} : resource.data.e;
+        let changed = d.e.diff(prev).affectedKeys();
+        return rid == d.aid + '_' + request.auth.uid
+          && d.uid == request.auth.uid
+          && d.keys().hasOnly(['clubId', 'aid', 'uid', 'e'])
+          && (resource == null || (resource.data.clubId == d.clubId && resource.data.aid == d.aid))
+          && isMember(d.clubId)
+          && d.e.keys().hasOnly(reactionKeys())
+          && d.e.values().toSet().hasOnly([true, false])
+          && changed.size() == 1
+          && (keyMatches(d, changed, prev, 'fire') || keyMatches(d, changed, prev, 'clap')
+            || keyMatches(d, changed, prev, 'heart') || keyMatches(d, changed, prev, 'laugh')
+            || keyMatches(d, changed, prev, 'party') || keyMatches(d, changed, prev, 'eyes'));
+      }
+
+      function keyMatches(d, changed, prev, k) {
+        return changed.hasAll([k]) && reactionCounterMatches(d, k, prev.get(k, false));
+      }
+
+      function reactionCounterMatches(d, k, was) {
+        let apath = /databases/$(database)/documents/clubs/$(d.clubId)/announcements/$(d.aid);
+        let now = d.e.get(k, false);
+        return was != now
+          && getAfter(apath).data.reactions[k] == get(apath).data.reactions.get(k, 0) + (now ? 1 : -1);
+      }
+
+      allow create, update: if isVit() && reactionDoc();
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------- votes
+
+    function voteIncOk(b, a, opts, i) {
+      return i >= opts.size() || a[opts[i]] == b[opts[i]] + 1;
+    }
+
+    match /votes/{vid} {
+      // Your own vote is always readable. Staff see who voted only on
+      // polls that were not marked anonymous.
+      allow read: if isVit() && (resource.data.uid == request.auth.uid
+        || (isStaff(resource.data.clubId)
+          && get(/databases/$(database)/documents/clubs/$(resource.data.clubId)/announcements/$(resource.data.aid)).data.poll.anonymous == false));
+
+      function voteDoc() {
+        let d = request.resource.data;
+        let apath = /databases/$(database)/documents/clubs/$(d.clubId)/announcements/$(d.aid);
+        let b = get(apath).data.poll;
+        let a = getAfter(apath).data.poll;
+        return vid == d.aid + '_' + request.auth.uid
+          && d.uid == request.auth.uid
+          && d.keys().hasOnly(['clubId', 'aid', 'uid', 'options', 'name', 'at'])
+          && d.at == request.time
+          && isMember(d.clubId)
+          && (b.closesAt == null || request.time < b.closesAt)
+          && d.options is list && d.options.size() >= 1
+          && (b.multi || d.options.size() == 1)
+          && d.options.toSet().size() == d.options.size()
+          && d.options.toSet().hasOnly(b.counts.keys())
+          && (b.anonymous ? d.name == '' : validName(d.name))
+          && a.voters == b.voters + 1
+          && a.counts.diff(b.counts).affectedKeys() == d.options.toSet()
+          && voteIncOk(b.counts, a.counts, d.options, 0) && voteIncOk(b.counts, a.counts, d.options, 1)
+          && voteIncOk(b.counts, a.counts, d.options, 2) && voteIncOk(b.counts, a.counts, d.options, 3)
+          && voteIncOk(b.counts, a.counts, d.options, 4) && voteIncOk(b.counts, a.counts, d.options, 5);
+      }
+
+      allow create: if isVit() && voteDoc();
+      allow update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------- registrations
+
+    match /registrations/{rid} {
+      allow read: if isVit() && (resource.data.email == myEmail() || isStaff(resource.data.clubId));
+
+      function registrationDoc() {
+        let d = request.resource.data;
+        let epath = /databases/$(database)/documents/clubs/$(d.clubId)/events/$(d.eventId);
+        return rid == d.eventId + '__' + myEmail()
+          && d.keys().hasOnly(['clubId', 'eventId', 'email', 'uid', 'name', 'at'])
+          && d.email == myEmail() && d.uid == request.auth.uid && validName(d.name)
+          && d.at == request.time
+          && request.time < get(epath).data.endsAt
+          && getAfter(epath).data.registered == get(epath).data.registered + 1;
+      }
+
+      function cancelOk() {
+        let epath = /databases/$(database)/documents/clubs/$(resource.data.clubId)/events/$(resource.data.eventId);
+        return resource.data.email == myEmail()
+          && request.time < get(epath).data.startsAt
+          && getAfter(epath).data.registered == get(epath).data.registered - 1;
+      }
+
+      allow create: if isVit() && registrationDoc();
+      allow delete: if isVit() && cancelOk();
+      allow update: if false;
+    }
+
+    // ---------------------------------------------------------------- attendance
+
+    match /attendance/{id} {
+      allow read: if isVit() && (resource.data.email == myEmail() || isStaff(resource.data.clubId));
+
+      // Scanned the projector QR: the token must be the current one (or the one
+      // just before it), and the lead's screen must have rotated it in the last 45s.
+      function selfCheckIn() {
+        let d = request.resource.data;
+        let c = get(/databases/$(database)/documents/clubs/$(d.clubId)/events/$(d.eventId)/private/checkin).data;
+        return id == d.eventId + '__' + myEmail()
+          && d.keys().hasOnly(['clubId', 'eventId', 'email', 'uid', 'name', 'method', 'at', 'token'])
+          && d.email == myEmail() && d.uid == request.auth.uid && validName(d.name)
+          && d.method == 'qr' && d.at == request.time
+          && c.open == true
+          && str(d.token, 16, 64)
+          && (d.token == c.token || d.token == c.prevToken)
+          && request.time < c.rotatedAt + duration.value(45, 's');
+      }
+
+      function staffMarks() {
+        let d = request.resource.data;
+        return isStaff(d.clubId)
+          && exists(/databases/$(database)/documents/clubs/$(d.clubId)/events/$(d.eventId))
+          && vitEmail(d.email)
+          && id == d.eventId + '__' + d.email
+          && d.keys().hasOnly(['clubId', 'eventId', 'email', 'uid', 'name', 'method', 'at', 'markedBy'])
+          && str(d.name, 0, 60) && d.uid is string
+          && d.method == 'manual' && d.at == request.time && d.markedBy == myEmail();
+      }
+
+      allow create: if isVit() && (selfCheckIn() || staffMarks());
+      allow update: if false;
+      allow delete: if isVit() && isStaff(resource.data.clubId);
+    }
+
+    // ---------------------------------------------------------------- awards
+
+    match /awards/{id} {
+      allow read: if isVit() && (resource.data.email == myEmail() || isMember(resource.data.clubId));
+      allow create: if isVit() && isLead(request.resource.data.clubId)
+        && request.resource.data.keys().hasOnly(['clubId', 'email', 'name', 'title', 'icon', 'reason', 'awardedBy', 'at'])
+        && vitEmail(request.resource.data.email)
+        && exists(/databases/$(database)/documents/memberships/$(request.resource.data.clubId + '__' + request.resource.data.email))
+        && str(request.resource.data.name, 0, 60)
+        && str(request.resource.data.title, 1, 40)
+        && request.resource.data.icon in ['trophy', 'star', 'rocket', 'heart', 'zap', 'crown', 'medal', 'sparkles']
+        && str(request.resource.data.reason, 0, 200)
+        && request.resource.data.awardedBy == myEmail()
+        && request.resource.data.at == request.time;
+      allow update: if false;
+      allow delete: if isVit() && isLead(resource.data.clubId);
+    }
+  }
+}
