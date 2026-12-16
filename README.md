@@ -87,12 +87,12 @@ To run the security rules tests: `npm run test:rules`
 
 ### Deploy to Firebase automatically from GitHub
 
-`.github/workflows/firebase.yml` builds and deploys hosting, rules and indexes on every push to `main`. It skips the deploy until these are set in the repository's **Settings → Secrets and variables → Actions**:
+`.github/workflows/firebase.yml` builds and deploys hosting, rules and indexes on every push to `main`. It skips the deploy until the secret below is set in the repository's **Settings → Secrets and variables → Actions**:
 
-- **Variables**: `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID` (from the Web app config, the same ones GitHub Pages uses)
+- **Variables** (optional): `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID`. Both workflows default to the `cliicvit` project's public web config, so set these only to point at a different project.
 - **Secret** `FIREBASE_SERVICE_ACCOUNT`: the whole JSON key from Firebase console → **Project settings → Service accounts → Generate new private key**
 
-The site is then live at `https://<project-id>.web.app`. To deploy without pushing, run the workflow from the **Actions** tab.
+The site is then live at `https://cliicvit.web.app`. To deploy without pushing, run the workflow from the **Actions** tab.
 
 ## Host it on GitHub Pages
 
