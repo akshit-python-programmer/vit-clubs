@@ -85,6 +85,15 @@ To run the security rules tests: `npm run test:rules`
    ```
 7. Make yourself super-admin: in the Firestore console, create a document `admins/{your-vit-email}` (any fields). Then open **Admin** in the app to create clubs and appoint leads.
 
+### Deploy to Firebase automatically from GitHub
+
+`.github/workflows/firebase.yml` builds and deploys hosting, rules and indexes on every push to `main`. It skips the deploy until these are set in the repository's **Settings → Secrets and variables → Actions**:
+
+- **Variables**: `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID` (from the Web app config, the same ones GitHub Pages uses)
+- **Secret** `FIREBASE_SERVICE_ACCOUNT`: the whole JSON key from Firebase console → **Project settings → Service accounts → Generate new private key**
+
+The site is then live at `https://<project-id>.web.app`. To deploy without pushing, run the workflow from the **Actions** tab.
+
 ## Host it on GitHub Pages
 
 Every push to `main` builds the app and publishes it to GitHub Pages (`.github/workflows/pages.yml`). Pages hosts only the front end: sign-in and data still come from a Firebase project on the free plan. Until that project is connected, the site shows these setup steps instead of the app.
