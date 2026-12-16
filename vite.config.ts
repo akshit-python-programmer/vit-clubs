@@ -25,12 +25,14 @@ function csp(mode: string): Plugin {
   ];
   const policy = [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' https://apis.google.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
     `connect-src ${connect.join(' ')}`,
-    'frame-src https://*.firebaseapp.com',
+    emulators
+      ? 'frame-src https://*.firebaseapp.com http://localhost:9099 http://127.0.0.1:9099'
+      : 'frame-src https://*.firebaseapp.com',
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

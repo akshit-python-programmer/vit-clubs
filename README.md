@@ -5,7 +5,7 @@ A small, installable web app for VIT student clubs. Students sign in with their 
 ## What's in it
 
 **For students**
-- Passwordless sign-in with a link sent to a `@vitstudent.ac.in` or `@vit.ac.in` address
+- Sign in with Google or an email link using a verified `@vitstudent.ac.in` or `@vit.ac.in` address
 - **Your clubs**: one colour poster per club, with a count of new announcements
 - **Announcements**: formatted posts, pinned posts, six emoji reactions and polls (single or multiple choice, optional close time, optional anonymity) that update live
 - **Board**:
@@ -31,7 +31,7 @@ A small, installable web app for VIT student clubs. Students sign in with their 
 | Part | Choice |
 |---|---|
 | App | React 19, TypeScript, Vite, Tailwind CSS 4, React Router |
-| Backend | Firebase: Authentication (email link), Cloud Firestore, Hosting |
+| Backend | Firebase: Authentication (Google and email link), Cloud Firestore, Hosting |
 | Server code | None. Every rule is enforced by `firestore.rules`. |
 
 Everything runs on Firebase's free **Spark** plan. No Cloud Functions or paid services are needed.
@@ -73,7 +73,7 @@ To run the security rules tests: `npm run test:rules`
 ## Deploy to Firebase
 
 1. Create a project at console.firebase.google.com. The Spark (free) plan is enough.
-2. **Authentication → Sign-in method → Email/Password**: enable it, and turn on **Email link (passwordless sign-in)**.
+2. Under **Authentication → Sign-in method**, enable **Google**, choose a project support email and save. Also enable **Email/Password** and **Email link (passwordless sign-in)**.
 3. **Authentication → Settings → Authorized domains**: add your domain if you'll use one besides `*.web.app`.
 4. **Firestore Database**: create a database. Production mode is fine, because the rules get deployed.
 5. **Project settings → Your apps**: add a Web app. Copy its config into `.env.local` (see `.env.example`).
@@ -98,8 +98,8 @@ The site is then live at `https://cliicvit.web.app`. To deploy without pushing, 
 
 Every push to `main` builds the app and publishes it to GitHub Pages (`.github/workflows/pages.yml`). Pages hosts only the front end: sign-in and data still come from a Firebase project on the free plan. Until that project is connected, the site shows these setup steps instead of the app.
 
-1. Do steps 1, 2 and 4 of "Deploy to Firebase" above: create the project, turn on email-link sign-in, create the Firestore database.
-2. **Authentication → Settings → Authorized domains**: add `<your-username>.github.io`. Without it, sign-in emails can't link back to the site.
+1. Do steps 1, 2 and 4 of "Deploy to Firebase" above: create the project, turn on Google and email-link sign-in, create the Firestore database.
+2. **Authentication → Settings → Authorized domains**: add `<your-username>.github.io`. Both Google and email-link sign-in need this domain.
 3. Publish the security rules and the one index. Either:
    - in the console, paste `firestore.rules` into **Firestore → Rules** and publish, then add a composite index under **Firestore → Indexes**: collection `notices`, `membersOnly` ascending, `createdAt` descending; or
    - from a clone of this repo: `npx firebase login`, then `npx firebase deploy --only firestore --project <project-id>`.
