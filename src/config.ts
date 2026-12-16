@@ -1,6 +1,6 @@
 // App-wide settings. Change the name or allowed domains here; the allowed
 // domains must also be updated in firestore.rules (vitEmail function).
-export const APP_NAME = 'Quad';
+export const APP_NAME = 'CLIIC';
 
 export const ALLOWED_DOMAINS = ['vitstudent.ac.in', 'vit.ac.in'];
 

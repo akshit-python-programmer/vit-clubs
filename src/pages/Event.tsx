@@ -74,8 +74,8 @@ export default function EventPage() {
     const f = (t: Date) => t.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
     const esc = (s: string) => s.replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
     const body = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Quad//Clubs//EN', 'BEGIN:VEVENT',
-      `UID:${e.id}@quad`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(e.startsAt.toDate())}`, `DTEND:${f(e.endsAt.toDate())}`,
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CLIIC//Clubs//EN', 'BEGIN:VEVENT',
+      `UID:${e.id}@cliic`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(e.startsAt.toDate())}`, `DTEND:${f(e.endsAt.toDate())}`,
       `SUMMARY:${esc(`${e.title} (${c.name})`)}`, `LOCATION:${esc(e.venue)}`, `DESCRIPTION:${esc(e.about)}`,
       'END:VEVENT', 'END:VCALENDAR',
     ].join('\r\n');

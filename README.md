@@ -1,4 +1,4 @@
-# Quad: clubs at VIT
+# CLIIC: clubs at VIT
 
 A small, installable web app for VIT student clubs. Students sign in with their VIT email, see every club they're in, react to announcements, vote in polls, register for events, check in with a QR code, track their attendance and collect badges. Club leads post, run events, take attendance and manage members from the same app.
 
@@ -104,7 +104,7 @@ GitHub Pages can't send HTTP headers, so the build puts the Content-Security-Pol
 
 - **Email delivery:** sign-in emails come from `noreply@<project>.firebaseapp.com`. Send yourself a few at VIT addresses and check they don't land in Junk. You can set a custom sender domain under Authentication → Templates.
 - **Allowed domains** live in two places: `src/config.ts` (for the form) and `vitEmail()` in `firestore.rules` (for enforcement). Change both, e.g. to add `vitapstudent.ac.in`.
-- **Branding:** the app is called "Quad" and uses no VIT logo. Get the Students' Welfare office's approval before presenting it as official.
+- **Branding:** the app is called "CLIIC" and uses no VIT logo. Get the Students' Welfare office's approval before presenting it as official.
 
 ## Not built yet
 
