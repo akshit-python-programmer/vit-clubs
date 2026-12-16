@@ -1,0 +1,58 @@
+name: Deploy to Firebase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # A service-account key for the Firebase project, stored as a repository secret.
+      # Until it is set, this workflow skips the deploy.
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'cliicvit' }}
+    steps:
+      - name: Check configuration
+        id: check
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$PROJECT_ID" ]; then
+            echo "::notice::Skipping: add the FIREBASE_SERVICE_ACCOUNT secret to deploy to Firebase."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - if: steps.check.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.check.outputs.ready == 'true'
+        run: npm ci
+      - name: Build
+        if: steps.check.outputs.ready == 'true'
+        run: npm run build
+        env:
+          BASE_PATH: /
+          VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          VITE_FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY || 'AIzaSyDcKTz8yGxAHSxUn2gnha_VOeHuDyfd7w4' }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN || 'cliicvit.firebaseapp.com' }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'cliicvit' }}
+          VITE_FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID || '1:237041077355:web:da5f2d948853e38c2bb52e' }}
+      - name: Deploy hosting, rules and indexes
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          key="$RUNNER_TEMP/sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          GOOGLE_APPLICATION_CREDENTIALS="$key" npx firebase deploy --project "$PROJECT_ID" --non-interactive --only hosting,firestore
+          rm -f "$key"
