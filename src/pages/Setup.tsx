@@ -7,7 +7,7 @@ export default function Setup() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-12">
       <Wordmark className="text-[34px]" />
-      <h1 className="display mt-8 text-[28px] leading-tight font-bold">Almost live. Quad needs its database.</h1>
+      <h1 className="display mt-8 text-[28px] leading-tight font-bold">Almost live. CLIIC needs its database.</h1>
       <p className="mt-3 text-muted">
         This site isn’t connected to a Firebase project yet, so nobody can sign in. If you run it, here’s what’s left:
       </p>

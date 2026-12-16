@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Quad: Firestore security rules.
+// CLIIC: Firestore security rules.
 //
 // Every permission in the app is enforced here, not in the UI. The client is
 // treated as untrusted: counters (reactions, poll votes, registrations) can only

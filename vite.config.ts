@@ -36,7 +36,7 @@ function csp(mode: string): Plugin {
     "form-action 'self'",
   ].join('; ');
   return {
-    name: 'quad-csp',
+    name: 'cliic-csp',
     apply: 'build',
     // Right after <meta charset>, ahead of every script and stylesheet it governs.
     transformIndexHtml: (html) =>
@@ -54,8 +54,8 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Quad: Clubs at VIT',
-        short_name: 'Quad',
+        name: 'CLIIC: Clubs at VIT',
+        short_name: 'CLIIC',
         description: 'Announcements, polls, events and attendance for your VIT clubs.',
         theme_color: '#15121F',
         background_color: '#15121F',
