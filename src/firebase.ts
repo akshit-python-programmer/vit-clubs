@@ -26,8 +26,7 @@ const app = initializeApp(
       },
 );
 
-// initializeAuth instead of getAuth leaves out pop-up, redirect and reCAPTCHA
-// code that email-link sign-in never uses (a large share of the auth SDK).
+// Google sign-in supplies the popup resolver when the user clicks its button.
 export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 
 // Offline cache in production so the app opens instantly and works on patchy

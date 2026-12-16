@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from 'react-router';
 import { Mail } from 'lucide-react';
 import { ALLOWED_DOMAINS, APP_NAME, isVitEmail } from '../config';
 import { usingEmulators } from '../firebase';
-import { explain, finishSignIn, isSignInLink, rememberedEmail, sendLink } from '../lib/actions';
+import { explain, finishSignIn, isSignInLink, rememberedEmail, sendLink, signInWithGoogle } from '../lib/actions';
 import { useAuth } from '../lib/auth';
 import { Button, Field, Input } from '../components/ui';
 import { Splash, Wordmark, takeNext } from '../components/Shell';
@@ -47,26 +47,47 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'google' | 'email' | null>(null);
+  const [googleError, setGoogleError] = useState('');
 
   if (loading) return <Splash />;
   if (user) return <Navigate to={takeNext()} replace />;
 
+  const startGoogle = async () => {
+    if (busy) return;
+    setBusy('google');
+    setError('');
+    setGoogleError('');
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+      setGoogleError(code === 'auth/popup-blocked'
+        ? 'Allow pop-ups for this site or use the email link below.'
+        : 'Google sign-in failed. Try again or use the email link below.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    setGoogleError('');
     setError('');
     if (!isVitEmail(email)) {
       setError(`Use your VIT email, ending in ${ALLOWED_DOMAINS.map((d) => '@' + d).join(' or ')}.`);
       return;
     }
-    setBusy(true);
+    setBusy('email');
     try {
       await sendLink(email);
       setSent(email.trim().toLowerCase());
     } catch (err) {
       setError(explain(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -81,9 +102,17 @@ export default function Login() {
                 Every club you’re in at VIT, in one place.
               </h1>
               <p className="mt-3 text-[15.5px] text-muted">
-                Announcements, polls, events and your attendance. Sign in with your college email; there’s no password.
+                Announcements, polls, events and your attendance. Use your VIT account to sign in.
               </p>
-              <form onSubmit={submit} className="mt-8 space-y-3" noValidate>
+              <Button type="button" variant="secondary" className="mt-8 w-full" onClick={startGoogle}
+                busy={busy === 'google'} disabled={!!busy}>
+                Continue with Google
+              </Button>
+              {googleError && <p role="alert" className="mt-2 text-[13.5px] text-danger">{googleError}</p>}
+              <div className="my-5 flex items-center gap-3 text-sm text-muted">
+                <span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" />
+              </div>
+              <form onSubmit={submit} className="space-y-3" noValidate>
                 <Field label="VIT email">
                   <Input
                     type="email"
@@ -102,7 +131,7 @@ export default function Login() {
                     {error}
                   </p>
                 )}
-                <Button type="submit" busy={busy} className="w-full">
+                <Button type="submit" busy={busy === 'email'} disabled={!!busy} className="w-full">
                   Email me a sign-in link
                 </Button>
               </form>

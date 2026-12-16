@@ -14,7 +14,10 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
   isSignInWithEmailLink,
+  signInWithPopup,
   sendSignInLinkToEmail,
   signInWithEmailLink,
   signOut as fbSignOut,
@@ -27,6 +30,12 @@ import type { ClubEvent, Membership, Role } from './types';
 const EMAIL_KEY = 'quad.emailForSignIn';
 
 // ---------------------------------------------------------------- auth
+
+export async function signInWithGoogle() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  await signInWithPopup(auth, provider, browserPopupRedirectResolver);
+}
 
 export async function sendLink(email: string) {
   const clean = email.trim().toLowerCase();
