@@ -5,7 +5,7 @@ A small, installable web app for VIT student clubs. Students sign in with their 
 ## What's in it
 
 **For students**
-- Sign in with Google or an email link using a verified `@vitstudent.ac.in` or `@vit.ac.in` address
+- Sign in with Google using a verified @vitstudent.ac.in account.
 - **Your clubs**: one colour poster per club, with a count of new announcements
 - **Announcements**: formatted posts, pinned posts, six emoji reactions and polls (single or multiple choice, optional close time, optional anonymity) that update live
 - **Board**:
@@ -31,16 +31,16 @@ A small, installable web app for VIT student clubs. Students sign in with their 
 | Part | Choice |
 |---|---|
 | App | React 19, TypeScript, Vite, Tailwind CSS 4, React Router |
-| Backend | Firebase: Authentication (Google and email link), Cloud Firestore, Hosting |
+| Backend | Firebase: Authentication (Google), Cloud Firestore, Hosting |
 | Server code | None. Every rule is enforced by `firestore.rules`. |
 
 Everything runs on Firebase's free **Spark** plan. No Cloud Functions or paid services are needed.
 
 ### Security model
 
-The browser is treated as untrusted. `firestore.rules` enforces every permission, and `tests/rules.test.ts` has 49 tests that try to break them.
+The browser is treated as untrusted. `firestore.rules` enforces every permission, and `tests/rules.test.ts` has tests that try to break them.
 
-- Only verified VIT email addresses can read or write anything. Any other Google or Firebase account gets nothing.
+- Only verified Google sessions from @vitstudent.ac.in can access the app. The sole exception is the verified Google super-admin account, akshit.kumarlall2026@gmail.com.
 - Announcements are members only. Notices are public to VIT unless marked members only. Events are public to VIT.
 - **Counters can't be faked:** a reaction, vote or registration count can only move by exactly one, in the same write as the record that justifies it. One vote per person per poll, no votes after closing, no registrations past capacity.
 - **Anonymous polls are anonymous at the database level:** nobody, including leads, can read who voted for what.
@@ -60,20 +60,20 @@ npm run seed           # terminal 2: demo clubs, people and activity
 npm run dev            # terminal 2: http://127.0.0.1:5173
 ```
 
-Sign in with one of the demo accounts. The emulator doesn't send email, so after requesting a link press **Open link (dev)**.
+Choose **Continue with Google** and enter a demo account in the Firebase Auth emulator’s account picker.
 
 | Email | Role |
 |---|---|
 | `riya.demo2024@vitstudent.ac.in` | Member of six clubs, core team in Lens & Light |
 | `arjun.demo2023@vitstudent.ac.in` | Lead of Coding Collective |
-| `demo.admin@vit.ac.in` | Super-admin |
+| `akshit.kumarlall2026@gmail.com` | Super-admin |
 
 To run the security rules tests: `npm run test:rules`
 
 ## Deploy to Firebase
 
 1. Create a project at console.firebase.google.com. The Spark (free) plan is enough.
-2. Under **Authentication → Sign-in method**, enable **Google**, choose a project support email and save. Also enable **Email/Password** and **Email link (passwordless sign-in)**.
+2. Under **Authentication → Sign-in method**, enable **Google**, choose a project support email and save. Disable **Email/Password** and **Email link (passwordless sign-in)**.
 3. **Authentication → Settings → Authorized domains**: add your domain if you'll use one besides `*.web.app`.
 4. **Firestore Database**: create a database. Production mode is fine, because the rules get deployed.
 5. **Project settings → Your apps**: add a Web app. Copy its config into `.env.local` (see `.env.example`).
@@ -83,7 +83,7 @@ To run the security rules tests: `npm run test:rules`
    npx firebase use --add          # pick your project
    npm run deploy                  # builds, then deploys hosting, rules and indexes
    ```
-7. Make yourself super-admin: in the Firestore console, create a document `admins/{your-vit-email}` (any fields). Then open **Admin** in the app to create clubs and appoint leads.
+7. Sign in with akshit.kumarlall2026@gmail.com, complete the profile, and open **Admin**. The directory lists completed profiles. Appointing a club admin gives them the club’s Lead role.
 
 ### Deploy to Firebase automatically from GitHub
 
@@ -98,8 +98,8 @@ The site is then live at `https://cliicvit.web.app`. To deploy without pushing, 
 
 Every push to `main` builds the app and publishes it to GitHub Pages (`.github/workflows/pages.yml`). Pages hosts only the front end: sign-in and data still come from a Firebase project on the free plan. Until that project is connected, the site shows these setup steps instead of the app.
 
-1. Do steps 1, 2 and 4 of "Deploy to Firebase" above: create the project, turn on Google and email-link sign-in, create the Firestore database.
-2. **Authentication → Settings → Authorized domains**: add `<your-username>.github.io`. Both Google and email-link sign-in need this domain.
+1. Do steps 1, 2 and 4 of "Deploy to Firebase" above: create the project, turn on Google sign-in, create the Firestore database.
+2. **Authentication → Settings → Authorized domains**: add `<your-username>.github.io`. Both Google sign-in need this domain.
 3. Publish the security rules and the one index. Either:
    - in the console, paste `firestore.rules` into **Firestore → Rules** and publish, then add a composite index under **Firestore → Indexes**: collection `notices`, `membersOnly` ascending, `createdAt` descending; or
    - from a clone of this repo: `npx firebase login`, then `npx firebase deploy --only firestore --project <project-id>`.

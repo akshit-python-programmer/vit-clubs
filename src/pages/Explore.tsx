@@ -1,3 +1,4 @@
+import { BASE_PATH } from '../config';
 import { Link } from 'react-router';
 import { collection, orderBy, query } from 'firebase/firestore';
 import { Check } from 'lucide-react';
@@ -33,7 +34,7 @@ export default function Explore() {
                     className="poster flex size-12 shrink-0 items-center justify-center rounded-2xl text-[22px]"
                     aria-hidden
                   >
-                    {c.emoji}
+                    {c.id === 'iic' ? <img src={BASE_PATH + '/brand/iic.png'} alt="" className="w-11 rounded-sm bg-white p-1" /> : c.emoji}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-semibold">{c.name}</p>

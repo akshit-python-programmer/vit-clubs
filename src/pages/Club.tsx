@@ -22,7 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { db } from '../firebase';
-import { ROLE_LABEL } from '../config';
+import { BASE_PATH, ROLE_LABEL } from '../config';
 import { useMe } from '../lib/auth';
 import { useLiveDoc, useLiveQuery, useNow } from '../lib/hooks';
 import { Markdown } from '../lib/markdown';
@@ -94,7 +94,7 @@ export default function ClubPage() {
           <div className="mt-6 flex items-end justify-between gap-4 sm:mt-10">
             <div className="min-w-0">
               <span className="text-[30px] leading-none" aria-hidden>
-                {c.emoji}
+                {c.id === 'iic' ? <img src={BASE_PATH + '/brand/iic.png'} alt="" className="w-full max-w-44 rounded-sm bg-white p-1" /> : c.emoji}
               </span>
               <h1 className="poster-title mt-3 text-[clamp(44px,13vw,68px)]">{c.name}</h1>
               {c.tagline && <p className="mt-3 max-w-md text-[15px] opacity-85">{c.tagline}</p>}

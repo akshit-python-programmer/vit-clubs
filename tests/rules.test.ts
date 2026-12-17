@@ -32,8 +32,12 @@ const MEMBER = { uid: 'u-mem', email: 'member.one2024@vitstudent.ac.in' };
 const OUTSIDER = { uid: 'u-out', email: 'other.one2024@vitstudent.ac.in' };
 const GMAIL = { uid: 'u-gmail', email: 'someone@gmail.com' };
 
-const ctx = (u: { uid: string; email: string }, verified = true) =>
-  env.authenticatedContext(u.uid, { email: u.email, email_verified: verified }).firestore();
+const ADMIN = { uid: 'u-admin', email: 'akshit.kumarlall2026@gmail.com' };
+
+const ctx = (u: { uid: string; email: string }, verified = true, provider = 'google.com') =>
+  env.authenticatedContext(u.uid, {
+    email: u.email, email_verified: verified, firebase: { sign_in_provider: provider, identities: {} },
+  }).firestore();
 
 const zeroReactions = { fire: 0, clap: 0, heart: 0, laugh: 0, party: 0, eyes: 0 };
 const hour = 3600_000;
@@ -123,6 +127,33 @@ describe('identity', () => {
   });
   it('lets any verified VIT user read club info', async () => {
     await assertSucceeds(getDoc(doc(ctx(OUTSIDER), 'clubs', CLUB)));
+  });
+  it('blocks password sessions and faculty-domain Google accounts', async () => {
+    await assertFails(getDoc(doc(ctx(MEMBER, true, 'password'), 'clubs', CLUB)));
+    await assertFails(getDoc(doc(ctx({ uid: 'faculty', email: 'test@vit.ac.in' }), 'clubs', CLUB)));
+  });
+  it('restricts the user directory to the verified Google super admin', async () => {
+    await assertSucceeds(getDocs(collection(ctx(ADMIN), 'users')));
+    await assertFails(getDocs(collection(ctx(ADMIN, false), 'users')));
+    await assertFails(getDocs(collection(ctx(ADMIN, true, 'password'), 'users')));
+    await assertFails(getDocs(collection(ctx(MEMBER), 'users')));
+  });
+  it('lets the super admin create a club with a lead and manage its join codes', async () => {
+    const db = ctx(ADMIN);
+    const clubId = 'iic';
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'clubs', clubId), {
+      name: 'Institute Innovation Council', short: 'IIC', category: 'Innovation',
+      tagline: '', about: '', hue: 230, emoji: 'IIC', createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'memberships', clubId + '__' + OUTSIDER.email), {
+      clubId, email: OUTSIDER.email, uid: '', name: '', addedBy: ADMIN.email, role: 'lead',
+      via: 'invite', joinedAt: serverTimestamp(),
+    });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(updateDoc(doc(db, 'memberships', clubId + '__' + OUTSIDER.email), { role: 'core' }));
+    await assertSucceeds(setDoc(doc(db, 'joinCodes', 'IICCODE1'), { clubId, createdBy: ADMIN.email, createdAt: serverTimestamp() }));
+    await assertSucceeds(getDocs(query(collection(db, 'joinCodes'), where('clubId', '==', clubId))));
   });
   it('prevents writing your own admin record', async () => {
     await assertFails(setDoc(doc(ctx(MEMBER), 'admins', MEMBER.email), {}));

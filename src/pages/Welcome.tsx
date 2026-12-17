@@ -18,15 +18,16 @@ function guessName(email: string) {
 }
 
 export default function Welcome() {
-  const { user, profile, loading, email } = useAuth();
+  const { user, profile, loading, email, blocked } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  const [name, setName] = useState(() => guessName(email));
+  const [name, setName] = useState(() => user?.displayName?.slice(0, 60) || guessName(email));
   const [regNo, setRegNo] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (loading) return <Splash />;
   if (!user) return <Navigate to="/login" replace />;
+  if (blocked) return <Navigate to="/login" replace />;
   if (profile) return <Navigate to={takeNext()} replace />;
 
   const submit = async (e: React.FormEvent) => {

@@ -6,7 +6,7 @@ import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './components/ui';
 import { AppShell, RequireProfile, Splash } from './components/Shell';
 import { ErrorScreen } from './components/ErrorScreen';
-import Login, { FinishSignIn } from './pages/Login';
+import Login from './pages/Login';
 import Welcome from './pages/Welcome';
 import Home from './pages/Home';
 import { applyTheme } from './lib/theme';
@@ -26,7 +26,7 @@ applyTheme((localStorage.getItem('quad.theme') as 'dark' | 'light' | 'system') |
 const router = createBrowserRouter(
   [
     { path: '/login', element: <Login />, errorElement: <ErrorScreen /> },
-    { path: '/auth/finish', element: <FinishSignIn />, errorElement: <ErrorScreen /> },
+    { path: '/auth/finish', element: <Navigate to="/login" replace />, errorElement: <ErrorScreen /> },
     { path: '/welcome', element: <Welcome />, errorElement: <ErrorScreen /> },
     {
       element: (

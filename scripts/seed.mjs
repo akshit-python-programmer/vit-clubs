@@ -35,13 +35,12 @@ const people = {
   riya: { uid: 'riya', email: 'riya.demo2024@vitstudent.ac.in', name: 'Riya Menon', regNo: '24BCE1042' },
   arjun: { uid: 'arjun', email: 'arjun.demo2023@vitstudent.ac.in', name: 'Arjun Nair', regNo: '23BCE0311' },
   sneha: { uid: 'sneha', email: 'sneha.demo2023@vitstudent.ac.in', name: 'Sneha Iyer', regNo: '23BIT0127' },
-  admin: { uid: 'admin', email: 'demo.admin@vit.ac.in', name: 'Dr. K. Raman', regNo: '' },
+  admin: { uid: 'admin', email: 'akshit.kumarlall2026@gmail.com', name: 'Dr. K. Raman', regNo: '' },
 };
 for (const p of Object.values(people)) {
   await auth.createUser({ uid: p.uid, email: p.email, emailVerified: true, displayName: p.name });
   await db.doc(`users/${p.uid}`).set({ email: p.email, name: p.name, regNo: p.regNo, createdAt: ts(now - 60 * D), updatedAt: ts(now - 60 * D) });
 }
-await db.doc(`admins/${people.admin.email}`).set({ addedAt: ts(now) });
 
 const FIRST = ['Aarav', 'Diya', 'Kabir', 'Ananya', 'Vihaan', 'Ishita', 'Rohan', 'Meera', 'Aditya', 'Saanvi', 'Karthik', 'Nisha', 'Dev', 'Tara', 'Farhan', 'Pooja', 'Rahul', 'Lakshmi', 'Siddharth', 'Zoya', 'Varun', 'Kavya', 'Nikhil', 'Aisha'];
 const LAST = ['Sharma', 'Reddy', 'Iyer', 'Khan', 'Patel', 'Menon', 'Das', 'Gupta', 'Nair', 'Rao', 'Singh', 'Pillai', 'Bose', 'Joshi', 'Verma', 'Thomas'];
@@ -83,7 +82,7 @@ await member('green', people.riya, 'member', 0);
 await member('coding', people.arjun, 'lead', 300 * D);
 await member('coding', people.sneha, 'core', 200 * D);
 await member('lens', people.arjun, 'member', 100 * D);
-await member('coding', { email: 'faculty.demo@vit.ac.in', name: 'Prof. S. Krishnan', uid: '' }, 'faculty', 300 * D);
+await member('coding', { email: 'faculty.demo@vitstudent.ac.in', name: 'Prof. S. Krishnan', uid: '' }, 'faculty', 300 * D);
 for (const [i, p] of crowd.entries()) {
   await member('coding', p, i < 4 ? 'core' : 'member', (50 + i) * D);
   if (i % 2) await member('lens', p, 'member', 40 * D);
@@ -211,6 +210,12 @@ await db.collection('awards').add({
   reason: 'Found and reported the login bug in our club website', awardedBy: people.arjun.email, at: ts(now - 9 * D),
 });
 
-console.log(`Seeded ${clubs.length} clubs, ${crowd.length + 4} people, ${events.length} events.`);
-console.log('Sign in as riya.demo2024@vitstudent.ac.in (member), arjun.demo2023@vitstudent.ac.in (lead) or demo.admin@vit.ac.in (admin).');
+await db.doc('clubs/iic').set({
+  name: 'Institute Innovation Council', short: 'IIC', category: 'Innovation',
+  tagline: 'Ideas, prototypes and student innovation at VIT.',
+  about: 'Test channel for IIC announcements and events.', hue: 231, emoji: 'IIC', createdAt: ts(now),
+});
+
+console.log(`Seeded ${clubs.length + 1} clubs, ${crowd.length + 4} people, ${events.length} events.`);
+console.log('Sign in as riya.demo2024@vitstudent.ac.in (member), arjun.demo2023@vitstudent.ac.in (lead) or akshit.kumarlall2026@gmail.com (admin).');
 process.exit(0);

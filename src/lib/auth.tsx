@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { collection, doc, getDoc, query, where } from 'firebase/firestore';
+import { getIdTokenResult, onIdTokenChanged, type User } from 'firebase/auth';
+import { collection, doc, query, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { isVitEmail } from '../config';
+import { isVitEmail, SUPER_ADMIN_EMAIL } from '../config';
 import { useLiveDoc, useLiveQuery } from './hooks';
 import { claimMemberships } from './actions';
 import type { Membership, Profile } from './types';
@@ -25,21 +25,27 @@ interface AuthState {
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [session, setSession] = useState<{ user: User | null; google: boolean } | null>(null);
 
-  useEffect(
-    () =>
-      onAuthStateChanged(auth, (u) => {
-        setUser(u);
-        setAuthReady(true);
-      }),
-    [],
-  );
+  useEffect(() => {
+    let version = 0;
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
+      const request = ++version;
+      const token = user ? await getIdTokenResult(user).catch(() => null) : null;
+      if (request === version) setSession({ user, google: token?.signInProvider === 'google.com' });
+    });
+    return () => {
+      version++;
+      unsubscribe();
+    };
+  }, []);
+
+  const user = session?.user ?? null;
+  const authReady = session !== null;
 
   const email = user?.email?.toLowerCase() ?? '';
-  const blocked = !!user && (!user.emailVerified || !isVitEmail(email));
+  const isAdmin = !!(session?.google && user?.emailVerified && email === SUPER_ADMIN_EMAIL);
+  const blocked = !!user && (!session?.google || !user.emailVerified || (!isVitEmail(email) && !isAdmin));
   const active = !!user && !blocked;
 
   const profile = useLiveDoc<Profile>(active ? doc(db, 'users', user!.uid) : null, `p:${active && user!.uid}`);
@@ -47,13 +53,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     active ? query(collection(db, 'memberships'), where('email', '==', email)) : null,
     `m:${active && email}`,
   );
-
-  useEffect(() => {
-    if (!active) return setIsAdmin(false);
-    getDoc(doc(db, 'admins', email))
-      .then((s) => setIsAdmin(s.exists()))
-      .catch(() => setIsAdmin(false));
-  }, [active, email]);
 
   // Once we know the person's name, attach it to memberships leads created by email.
   const claimed = useRef('');

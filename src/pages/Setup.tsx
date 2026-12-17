@@ -14,7 +14,7 @@ export default function Setup() {
       <ol className="mt-6 list-decimal space-y-3 pl-5 marker:text-accent marker:font-semibold">
         <li>Create a free Firebase project.</li>
         <li>
-          Turn on Google and email-link sign-in, and add{' '}
+          Turn on Google sign-in, and add{' '}
           <code className="rounded bg-raised px-1.5 py-0.5 text-[0.9em]">{location.hostname}</code> to the authorized
           domains.
         </li>

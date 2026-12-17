@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { Club, Role } from '../lib/types';
-import { ROLE_LABEL } from '../config';
+import { BASE_PATH, ROLE_LABEL } from '../config';
 
 /** The club's identity: its colour field, emoji and condensed name. */
 export function ClubPoster({ club, unread = 0, role }: { club: Club; unread?: number; role?: Role | null }) {
@@ -12,7 +12,7 @@ export function ClubPoster({ club, unread = 0, role }: { club: Club; unread?: nu
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-[26px] leading-none" aria-hidden>
-          {club.emoji}
+          {club.id === 'iic' ? <img src={BASE_PATH + '/brand/iic.png'} alt="" className="w-full max-w-28 rounded-sm bg-white p-1" /> : club.emoji}
         </span>
         {unread > 0 && (
           <span className="rounded-full bg-white px-2 py-0.5 text-[12px] font-bold text-black">

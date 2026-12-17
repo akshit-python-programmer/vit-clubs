@@ -8,6 +8,7 @@ import {
   getDoc,
   increment,
   serverTimestamp,
+  runTransaction,
   setDoc,
   Timestamp,
   updateDoc,
@@ -16,18 +17,13 @@ import {
 import {
   browserPopupRedirectResolver,
   GoogleAuthProvider,
-  isSignInWithEmailLink,
   signInWithPopup,
-  sendSignInLinkToEmail,
-  signInWithEmailLink,
   signOut as fbSignOut,
   type User,
 } from 'firebase/auth';
 import { auth, db } from '../firebase';
-import { appUrl, type ReactionKey } from '../config';
-import type { ClubEvent, Membership, Role } from './types';
-
-const EMAIL_KEY = 'quad.emailForSignIn';
+import type { ReactionKey } from '../config';
+import type { Club, ClubEvent, Membership, Role } from './types';
 
 // ---------------------------------------------------------------- auth
 
@@ -35,23 +31,6 @@ export async function signInWithGoogle() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   await signInWithPopup(auth, provider, browserPopupRedirectResolver);
-}
-
-export async function sendLink(email: string) {
-  const clean = email.trim().toLowerCase();
-  await sendSignInLinkToEmail(auth, clean, {
-    url: appUrl('/auth/finish'),
-    handleCodeInApp: true,
-  });
-  localStorage.setItem(EMAIL_KEY, clean);
-}
-
-export const isSignInLink = (href: string) => isSignInWithEmailLink(auth, href);
-export const rememberedEmail = () => localStorage.getItem(EMAIL_KEY);
-
-export async function finishSignIn(email: string, href: string) {
-  await signInWithEmailLink(auth, email.trim().toLowerCase(), href);
-  localStorage.removeItem(EMAIL_KEY);
 }
 
 export const signOut = () => fbSignOut(auth);
@@ -339,8 +318,28 @@ export const giveAward = (
 
 export const createClub = (
   id: string,
-  c: { name: string; short: string; tagline: string; about: string; category: string; hue: number; emoji: string },
-) => setDoc(doc(db, 'clubs', id), { ...c, createdAt: serverTimestamp() });
+  club: Omit<Club, 'id' | 'createdAt'>,
+  firstLead?: { email: string; by: string },
+) => runTransaction(db, async (tx) => {
+  const ref = doc(db, 'clubs', id);
+  if ((await tx.get(ref)).exists()) throw new Error('A club with that short name already exists.');
+  tx.set(ref, { ...club, createdAt: serverTimestamp() });
+  if (firstLead) {
+    const { email, by } = firstLead;
+    tx.set(doc(db, 'memberships', id + '__' + email), leadInvite(id, email, by));
+  }
+});
+
+function leadInvite(clubId: string, email: string, by: string) {
+  return { clubId, email, role: 'lead', addedBy: by, joinedAt: serverTimestamp(), name: '', uid: '', via: 'invite' };
+}
+
+export const appointClubLead = (clubId: string, email: string, by: string) =>
+  runTransaction(db, async (tx) => {
+    const ref = doc(db, 'memberships', clubId + '__' + email);
+    if ((await tx.get(ref)).exists()) tx.update(ref, { role: 'lead' });
+    else tx.set(ref, leadInvite(clubId, email, by));
+  });
 
 /** Firestore errors are terse; turn the common ones into something a person can act on. */
 export function explain(err: unknown) {

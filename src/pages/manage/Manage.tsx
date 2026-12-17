@@ -73,11 +73,12 @@ function JoinCodes({ club }: { club: Club }) {
         <div>
           <h2 className="display text-[19px] font-bold">Join codes</h2>
           <p className="mt-1 text-[14px] text-muted">
-            Anyone with a VIT email and this code can join as a member. Delete a code to stop new joins.
+            VIT students with this code can join as members. Delete a code to stop new joins.
           </p>
         </div>
         <KeyRound className="mt-1 size-5 shrink-0 text-accent" aria-hidden />
       </div>
+      {codes.error && <p role="alert" className="mt-3 text-sm text-danger">Couldn’t load join codes.</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {codes.data.map((c) => (
           <div key={c.id} className="flex items-center gap-1 rounded-full border border-accent-line bg-accent-soft py-1 pr-1 pl-4">
@@ -85,9 +86,13 @@ function JoinCodes({ club }: { club: Club }) {
             <IconButton
               label="Copy code"
               className="size-8"
-              onClick={() => {
-                navigator.clipboard?.writeText(c.id);
-                toast('Copied');
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(c.id);
+                  toast('Join code copied');
+                } catch {
+                  toast('Couldn’t copy the code. You can select and copy it manually.', 'error');
+                }
               }}
             >
               <Copy className="size-4" />

@@ -7,7 +7,6 @@ rules_version = '2';
 // move by exactly one, in the same batch as the record that justifies the move.
 //
 // Data layout
-//   admins/{email}                         super-admins (written from the console only)
 //   users/{uid}                            profile: name, reg. number
 //   clubs/{clubId}                         public club info
 //     announcements/{aid}                  members only; reaction + poll counters live here
@@ -29,23 +28,27 @@ service cloud.firestore {
     // ---------------------------------------------------------------- identity
 
     function vitEmail(e) {
-      return e is string && e.matches('^[a-z0-9._%+-]+@(vitstudent[.]ac[.]in|vit[.]ac[.]in)$');
+      return e is string && e.matches('^[a-z0-9._%+-]+@vitstudent[.]ac[.]in$');
     }
 
     function signedIn() { return request.auth != null; }
 
     function myEmail() { return request.auth.token.email.lower(); }
 
-    // Signed in with a verified VIT address. Anyone else can authenticate with
-    // Firebase but cannot read or write a single document.
-    function isVit() {
+    // Authorize the provider that established the current session.
+    function verifiedGoogle() {
       return signedIn()
         && request.auth.token.email_verified == true
-        && vitEmail(request.auth.token.email.lower());
+        && request.auth.token.email is string
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
     function isAdmin() {
-      return isVit() && exists(/databases/$(database)/documents/admins/$(myEmail()));
+      return verifiedGoogle() && myEmail() == 'akshit.kumarlall2026@gmail.com';
+    }
+
+    function canAccess() {
+      return verifiedGoogle() && (vitEmail(myEmail()) || isAdmin());
     }
 
     function membershipPath(clubId) {
@@ -53,7 +56,7 @@ service cloud.firestore {
     }
 
     function isMember(clubId) {
-      return isVit() && exists(membershipPath(clubId));
+      return canAccess() && exists(membershipPath(clubId));
     }
 
     function myRole(clubId) { return get(membershipPath(clubId)).data.role; }
@@ -81,16 +84,16 @@ service cloud.firestore {
     // ---------------------------------------------------------------- admins
 
     match /admins/{email} {
-      allow get: if isVit() && email == myEmail();
+      allow get: if false;
       allow list, write: if false;
     }
 
     // ---------------------------------------------------------------- users
 
     match /users/{uid} {
-      allow get: if isVit() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update: if isVit()
+      allow get: if isAdmin() || (canAccess() && request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow create, update: if canAccess()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['email', 'name', 'regNo', 'createdAt', 'updatedAt'])
         && request.resource.data.email == myEmail()
@@ -111,7 +114,7 @@ service cloud.firestore {
     }
 
     match /clubs/{clubId} {
-      allow read: if isVit();
+      allow read: if canAccess();
       allow create: if isAdmin() && validClub(request.resource.data)
         && request.resource.data.createdAt == request.time;
       allow update: if isLead(clubId) && validClub(request.resource.data)
@@ -228,7 +231,7 @@ service cloud.firestore {
       }
 
       match /notices/{nid} {
-        allow read: if isVit() && (resource.data.membersOnly == false || isMember(clubId) || isAdmin());
+        allow read: if canAccess() && (resource.data.membersOnly == false || isMember(clubId) || isAdmin());
         allow create: if isStaff(clubId) && validNotice() && request.resource.data.createdAt == request.time;
         allow update: if isStaff(clubId) && validNotice() && request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if isStaff(clubId);
@@ -252,7 +255,7 @@ service cloud.firestore {
       function registrationCounter(eid) {
         let rpath = /databases/$(database)/documents/registrations/$(eid + '__' + myEmail());
         let delta = request.resource.data.registered - resource.data.registered;
-        return isVit()
+        return canAccess()
           && onlyChanged(['registered'])
           && ((delta == 1 && !exists(rpath) && existsAfter(rpath)
                 && (resource.data.capacity == null || request.resource.data.registered <= resource.data.capacity))
@@ -260,7 +263,7 @@ service cloud.firestore {
       }
 
       match /events/{eid} {
-        allow read: if isVit();
+        allow read: if canAccess();
         allow create: if isStaff(clubId) && validEvent()
           && request.resource.data.registered == 0
           && request.resource.data.createdAt == request.time;
@@ -302,7 +305,7 @@ service cloud.firestore {
         && membershipShape(d)
         && vitEmail(d.email)
         && mid == d.clubId + '__' + d.email
-        && exists(/databases/$(database)/documents/clubs/$(d.clubId))
+        && existsAfter(/databases/$(database)/documents/clubs/$(d.clubId))
         && str(d.name, 0, 60) && d.uid == '' && d.via == 'invite';
     }
 
@@ -310,6 +313,7 @@ service cloud.firestore {
     function joinsWithCode(mid) {
       let d = request.resource.data;
       return membershipShape(d)
+        && vitEmail(d.email)
         && d.email == myEmail()
         && mid == d.clubId + '__' + d.email
         && d.role == 'member'
@@ -319,10 +323,10 @@ service cloud.firestore {
     }
 
     match /memberships/{mid} {
-      allow read: if isVit()
-        && (resource.data.email == myEmail() || isMember(resource.data.clubId) || isAdmin());
-      allow create: if isVit() && (leadAdds(mid) || joinsWithCode(mid));
-      allow update: if isVit() && (
+      allow read: if isAdmin() || (canAccess()
+        && (resource.data.email == myEmail() || isMember(resource.data.clubId)));
+      allow create: if canAccess() && (leadAdds(mid) || joinsWithCode(mid));
+      allow update: if canAccess() && (
         // a lead changes someone's role
         (isLead(resource.data.clubId) && onlyChanged(['role'])
           && request.resource.data.role in ['member', 'core', 'lead', 'faculty'])
@@ -330,11 +334,11 @@ service cloud.firestore {
         || (resource.data.email == myEmail() && onlyChanged(['name', 'uid'])
           && request.resource.data.uid == request.auth.uid && validName(request.resource.data.name)));
       // leads remove people; anyone can leave
-      allow delete: if isVit() && (isLead(resource.data.clubId) || resource.data.email == myEmail());
+      allow delete: if canAccess() && (isLead(resource.data.clubId) || resource.data.email == myEmail());
     }
 
     match /joinCodes/{code} {
-      allow get: if isVit();
+      allow get: if canAccess();
       allow list: if isLead(resource.data.clubId);
       allow create: if isLead(request.resource.data.clubId)
         && request.resource.data.keys().hasOnly(['clubId', 'createdAt', 'createdBy'])
@@ -348,7 +352,7 @@ service cloud.firestore {
     // ---------------------------------------------------------------- reactions
 
     match /reactions/{rid} {
-      allow read: if isVit() && resource.data.uid == request.auth.uid;
+      allow read: if canAccess() && resource.data.uid == request.auth.uid;
 
       function reactionDoc() {
         let d = request.resource.data;
@@ -378,7 +382,7 @@ service cloud.firestore {
           && getAfter(apath).data.reactions[k] == get(apath).data.reactions.get(k, 0) + (now ? 1 : -1);
       }
 
-      allow create, update: if isVit() && reactionDoc();
+      allow create, update: if canAccess() && reactionDoc();
       allow delete: if false;
     }
 
@@ -391,7 +395,7 @@ service cloud.firestore {
     match /votes/{vid} {
       // Your own vote is always readable. Staff see who voted only on
       // polls that were not marked anonymous.
-      allow read: if isVit() && (resource.data.uid == request.auth.uid
+      allow read: if canAccess() && (resource.data.uid == request.auth.uid
         || (isStaff(resource.data.clubId)
           && get(/databases/$(database)/documents/clubs/$(resource.data.clubId)/announcements/$(resource.data.aid)).data.poll.anonymous == false));
 
@@ -418,14 +422,14 @@ service cloud.firestore {
           && voteIncOk(b.counts, a.counts, d.options, 4) && voteIncOk(b.counts, a.counts, d.options, 5);
       }
 
-      allow create: if isVit() && voteDoc();
+      allow create: if canAccess() && voteDoc();
       allow update, delete: if false;
     }
 
     // ---------------------------------------------------------------- registrations
 
     match /registrations/{rid} {
-      allow read: if isVit() && (resource.data.email == myEmail() || isStaff(resource.data.clubId));
+      allow read: if canAccess() && (resource.data.email == myEmail() || isStaff(resource.data.clubId));
 
       function registrationDoc() {
         let d = request.resource.data;
@@ -445,15 +449,15 @@ service cloud.firestore {
           && getAfter(epath).data.registered == get(epath).data.registered - 1;
       }
 
-      allow create: if isVit() && registrationDoc();
-      allow delete: if isVit() && cancelOk();
+      allow create: if canAccess() && registrationDoc();
+      allow delete: if canAccess() && cancelOk();
       allow update: if false;
     }
 
     // ---------------------------------------------------------------- attendance
 
     match /attendance/{id} {
-      allow read: if isVit() && (resource.data.email == myEmail() || isStaff(resource.data.clubId));
+      allow read: if canAccess() && (resource.data.email == myEmail() || isStaff(resource.data.clubId));
 
       // Scanned the projector QR: the token must be the current one (or the one
       // just before it), and the lead's screen must have rotated it in the last 45s.
@@ -481,16 +485,16 @@ service cloud.firestore {
           && d.method == 'manual' && d.at == request.time && d.markedBy == myEmail();
       }
 
-      allow create: if isVit() && (selfCheckIn() || staffMarks());
+      allow create: if canAccess() && (selfCheckIn() || staffMarks());
       allow update: if false;
-      allow delete: if isVit() && isStaff(resource.data.clubId);
+      allow delete: if canAccess() && isStaff(resource.data.clubId);
     }
 
     // ---------------------------------------------------------------- awards
 
     match /awards/{id} {
-      allow read: if isVit() && (resource.data.email == myEmail() || isMember(resource.data.clubId));
-      allow create: if isVit() && isLead(request.resource.data.clubId)
+      allow read: if canAccess() && (resource.data.email == myEmail() || isMember(resource.data.clubId));
+      allow create: if canAccess() && isLead(request.resource.data.clubId)
         && request.resource.data.keys().hasOnly(['clubId', 'email', 'name', 'title', 'icon', 'reason', 'awardedBy', 'at'])
         && vitEmail(request.resource.data.email)
         && exists(/databases/$(database)/documents/memberships/$(request.resource.data.clubId + '__' + request.resource.data.email))
@@ -501,7 +505,7 @@ service cloud.firestore {
         && request.resource.data.awardedBy == myEmail()
         && request.resource.data.at == request.time;
       allow update: if false;
-      allow delete: if isVit() && isLead(resource.data.clubId);
+      allow delete: if canAccess() && isLead(resource.data.clubId);
     }
   }
 }

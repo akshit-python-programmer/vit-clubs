@@ -2,11 +2,12 @@
 // domains must also be updated in firestore.rules (vitEmail function).
 export const APP_NAME = 'CLIIC';
 
-export const ALLOWED_DOMAINS = ['vitstudent.ac.in', 'vit.ac.in'];
+export const STUDENT_DOMAIN = 'vitstudent.ac.in';
+export const SUPER_ADMIN_EMAIL = 'akshit.kumarlall2026@gmail.com';
 
 export function isVitEmail(email: string) {
   const e = email.trim().toLowerCase();
-  return /^[a-z0-9._%+-]+@[a-z0-9.-]+$/.test(e) && ALLOWED_DOMAINS.some((d) => e.endsWith('@' + d));
+  return /^[a-z0-9._%+-]+@[a-z0-9.-]+$/.test(e) && e.endsWith('@' + STUDENT_DOMAIN);
 }
 
 export const REACTIONS = [

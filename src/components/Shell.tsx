@@ -6,9 +6,8 @@ import { useState } from 'react';
 import { APP_NAME } from '../config';
 import { db } from '../firebase';
 import { useAuth } from '../lib/auth';
-import { signOut } from '../lib/actions';
 import type { Club } from '../lib/types';
-import { Button, cx } from './ui';
+import { cx } from './ui';
 
 export function Wordmark({ className }: { className?: string }) {
   return (
@@ -170,26 +169,14 @@ export const takeNext = () => {
 
 /** Signed in with a VIT email and has a profile; otherwise sends them where they need to go. */
 export function RequireProfile({ children }: { children: ReactNode }) {
-  const { user, profile, loading, blocked, email } = useAuth();
+  const { user, profile, loading, blocked } = useAuth();
   const loc = useLocation();
   if (loading) return <Splash />;
   if (!user) {
     localStorage.setItem(NEXT_KEY, loc.pathname + loc.search);
     return <Navigate to="/login" replace />;
   }
-  if (blocked)
-    return (
-      <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6">
-        <Wordmark className="text-[34px]" />
-        <h1 className="display mt-8 text-[26px] font-bold">This account can’t use {APP_NAME}</h1>
-        <p className="mt-2 text-muted">
-          You’re signed in as {email || 'an account without an email'}. Only VIT email addresses can sign in.
-        </p>
-        <Button className="mt-6" onClick={() => signOut()}>
-          Sign out
-        </Button>
-      </div>
-    );
+  if (blocked) return <Navigate to="/login" replace />;
   if (!profile) {
     if (loc.pathname !== '/welcome') localStorage.setItem(NEXT_KEY, loc.pathname + loc.search);
     return <Navigate to="/welcome" replace />;
